@@ -24,7 +24,7 @@ jobs:
         with:
           combine: true
           target: ${{ matrix.config.target }}
-          sdk: v5.11.2
+          sdk: nightly
 
   package:
     name: Package builds
