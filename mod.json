@@ -1,0 +1,50 @@
+{
+  "geode": "5.11.2",
+  "gd": {
+    "win": "2.2081",
+    "android": "2.2081",
+    "mac": "2.2081",
+    "ios": "2.2081"
+  },
+  "id": "yourname.auto-macro",
+  "name": "Auto Macro",
+  "version": "v1.1.0",
+  "developer": "yourname",
+  "description": "Detects the level you enter, finds its saved macro (own format or xdBot .gdr), loads it silently and plays it automatically.",
+  "tags": [
+    "utility",
+    "gameplay"
+  ],
+  "settings": {
+    "auto-play": {
+      "type": "bool",
+      "name": "Auto-play loaded macros",
+      "description": "Start playing the macro right after it is loaded.",
+      "default": true
+    },
+    "use-xdbot": {
+      "type": "bool",
+      "name": "Use xdBot macros",
+      "description": "Also search xdBot's macros folder (.gdr / .gdr.json) and match by the level ID stored in each file. Record them with xdBot.",
+      "default": true
+    },
+    "extra-folder": {
+      "type": "string",
+      "name": "Extra macro folder",
+      "description": "Optional full path to another folder containing .gdr / .gdr.json macros (use if xdBot's folder isn't found).",
+      "default": ""
+    },
+    "auto-record": {
+      "type": "bool",
+      "name": "Own auto-record (no macro found)",
+      "description": "Record your run with this mod's own recorder and save it on completion. Off by default; ignored while xdBot is loaded.",
+      "default": false
+    },
+    "show-toast": {
+      "type": "bool",
+      "name": "Show small status toast",
+      "description": "Non-blocking toast (no confirmation needed) saying a macro was loaded.",
+      "default": true
+    }
+  }
+}
