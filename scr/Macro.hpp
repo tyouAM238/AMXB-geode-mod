@@ -6,7 +6,6 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
-#include <map>
 #include <optional>
 #include <set>
 #include <string>
@@ -104,6 +103,38 @@ namespace automacro {
         return ends(".gdr2") || ends(".gdr") || ends(".gdr.json");
     }
 
+    inline void addDir(std::vector<fs::path>& dirs, fs::path const& d) {
+        std::error_code ec;
+        if (d.empty() || !fs::is_directory(d, ec)) return;
+        if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
+    }
+
+    // Scans mod macros/, game/geode replay folders, and iOS Files/Documents folders
+    inline std::vector<fs::path> macroSearchDirs() {
+        std::vector<fs::path> dirs;
+        addDir(dirs, dedicatedMacroDir());
+
+        auto saveDir = modSaveDir(Mod::get());
+        auto modsDir = saveDir.parent_path();     // .../geode/mods
+        auto geodeDir = modsDir.parent_path();    // .../geode
+        auto gameDir = geodeDir.parent_path();    // .../Documents or app data root
+
+        addDir(dirs, geodeDir / "replays");
+        addDir(dirs, geodeDir / "macros");
+        addDir(dirs, gameDir / "replays");
+        addDir(dirs, gameDir / "macros");
+        addDir(dirs, gameDir);
+
+        // Also check parent Documents/Library if gameDir is inside Documents
+        auto parentDir = gameDir.parent_path();
+        if (!parentDir.empty() && parentDir != gameDir) {
+            addDir(dirs, parentDir / "Documents");
+            addDir(dirs, parentDir / "Documents" / "replays");
+            addDir(dirs, parentDir / "Documents" / "macros");
+        }
+        return dirs;
+    }
+
     inline void collectFiles(fs::path const& dir, std::vector<fs::path>& out, int depth) {
         std::error_code ec;
         if (!fs::is_directory(dir, ec)) return;
@@ -120,7 +151,9 @@ namespace automacro {
     inline std::vector<MacroEntry> listSavedMacros() {
         std::vector<MacroEntry> result;
         std::vector<fs::path> files;
-        collectFiles(dedicatedMacroDir(), files, 3);
+        for (auto const& d : macroSearchDirs()) {
+            collectFiles(d, files, 3);
+        }
         std::set<std::string> seen;
 
         for (auto const& f : files) {
@@ -176,7 +209,7 @@ namespace automacro {
     inline std::optional<MacroEntry> findMacroForLevel(int64_t targetId, std::string const& targetName) {
         auto entries = listSavedMacros();
         if (entries.empty()) {
-            logErrorFile("findMacro: no macro files in mod folder for level id=" +
+            logErrorFile("findMacro: 0 macro files found in mod/game/Files folders for level id=" +
                          std::to_string(targetId) + " name=" + targetName);
             return std::nullopt;
         }
