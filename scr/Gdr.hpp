@@ -22,110 +22,6 @@ namespace automacro {
 namespace gdr {
 
     struct Value {
-    struct BinReader {
-        uint8_t const* p = nullptr;
-        uint8_t const* end = nullptr;
-        bool ok = true;
-
-        size_t left() const { return static_cast<size_t>(end - p); }
-        uint8_t byte() {
-            if (p >= end) { ok = false; return 0; }
-            return *p++;
-        }
-        uint64_t varint() {
-            uint64_t v = 0;
-            int shift = 0;
-            while (ok) {
-                if (p >= end || shift > 63) { ok = false; return 0; }
-                uint8_t b = *p++;
-                v |= static_cast<uint64_t>(b & 0x7f) << shift;
-                if (!(b & 0x80)) break;
-                shift += 7;
-            }
-            return v;
-        }
-        std::string cstr() {
-            std::string s;
-            while (p < end && *p) s += static_cast<char>(*p++);
-            if (p >= end) { ok = false; return s; }
-            ++p;
-            return s;
-        }
-        void skip(uint64_t n) {
-            if (n > left()) { ok = false; return; }
-            p += n;
-        }
-    };
-
-    inline bool parseGdr2(std::string const& data, Replay& out) {
-        BinReader r;
-        r.p = reinterpret_cast<uint8_t const*>(data.data()) + 3;
-        r.end = reinterpret_cast<uint8_t const*>(data.data()) + data.size();
-
-        r.varint();
-        std::string tag = r.cstr();
-        r.cstr();
-        r.cstr();
-        r.varint();
-        r.varint();
-        uint64_t fps = r.varint();
-        r.varint();
-        r.varint();
-        r.byte();
-        bool platformer = r.byte() != 0;
-        r.cstr();
-        r.varint();
-        out.levelId = static_cast<int64_t>(r.varint());
-        out.levelName = r.cstr();
-        r.skip(r.varint());
-        if (!r.ok) return false;
-        if (fps > 0) out.framerate = static_cast<double>(fps);
-
-        uint64_t deaths = r.varint();
-        if (!r.ok || deaths > r.left()) return false;
-        for (uint64_t k = 0; k < deaths && r.ok; ++k) r.varint();
-
-        uint64_t total = r.varint();
-        uint64_t p1 = r.varint();
-        if (!r.ok || total > r.left() || p1 > total) return false;
-
-        bool hasExt = !tag.empty();
-        out.inputs.clear();
-        uint64_t prev = 0;
-        for (uint64_t k = 0; k < total && r.ok; ++k) {
-            if (k == p1) prev = 0;
-            uint8_t b = r.byte();
-            bool cont = (b & 1) != 0;
-            bool down = (b & 2) != 0;
-            int button = 1;
-            uint64_t delta;
-            int shift;
-            if (platformer) {
-                button = (b >> 2) & 3;
-                delta = b >> 4;
-                shift = 4;
-            } else {
-                delta = b >> 2;
-                shift = 6;
-            }
-            while (cont && r.ok) {
-                uint8_t c = r.byte();
-                if (shift > 63) { r.ok = false; break; }
-                delta |= static_cast<uint64_t>(c & 0x7f) << shift;
-                shift += 7;
-                cont = (c & 0x80) != 0;
-            }
-            if (hasExt) r.skip(r.varint());
-            if (!r.ok) return false;
-            prev += delta;
-            if (button < 1 || button > 3 || prev > 0x7fffffffull) continue;
-            out.inputs.push_back({static_cast<int>(prev), button, down, k >= p1});
-        }
-        if (!r.ok || out.inputs.empty()) return false;
-        std::stable_sort(out.inputs.begin(), out.inputs.end(),
-            [](Input const& a, Input const& b) { return a.frame < b.frame; });
-        return true;
-    }
         enum class Type { Nil, Bool, Int, Float, Str, Arr, Map };
         Type type = Type::Nil;
         bool b = false;
@@ -378,14 +274,123 @@ namespace gdr {
         std::vector<Input> inputs;
     };
 
+    // ---------- GDR2 (binary, used by Eclipse Menu) ----------
+    struct BinReader {
+        uint8_t const* p = nullptr;
+        uint8_t const* end = nullptr;
+        bool ok = true;
+
+        size_t left() const { return static_cast<size_t>(end - p); }
+        uint8_t byte() {
+            if (p >= end) { ok = false; return 0; }
+            return *p++;
+        }
+        uint64_t varint() {
+            uint64_t v = 0;
+            int shift = 0;
+            while (ok) {
+                if (p >= end || shift > 63) { ok = false; return 0; }
+                uint8_t b = *p++;
+                v |= static_cast<uint64_t>(b & 0x7f) << shift;
+                if (!(b & 0x80)) break;
+                shift += 7;
+            }
+            return v;
+        }
+        std::string cstr() {
+            std::string s;
+            while (p < end && *p) s += static_cast<char>(*p++);
+            if (p >= end) { ok = false; return s; }
+            ++p; // terminator
+            return s;
+        }
+        void skip(uint64_t n) {
+            if (n > left()) { ok = false; return; }
+            p += n;
+        }
+    };
+
+
+
+    inline bool parseGdr2(std::string const& data, Replay& out) {
+        BinReader r;
+        r.p = reinterpret_cast<uint8_t const*>(data.data()) + 3; // skip "GDR"
+        r.end = reinterpret_cast<uint8_t const*>(data.data()) + data.size();
+
+        r.varint();                          // format version
+        std::string tag = r.cstr();          // input tag
+        r.cstr();                            // author
+        r.cstr();                            // description
+        r.varint();                          // duration
+        r.varint();                          // game version
+        uint64_t fps = r.varint();           // framerate
+        r.varint();                          // seed
+        r.varint();                          // coins
+        r.byte();                            // ldm
+        bool platformer = r.byte() != 0;     // platformer
+        r.cstr();                            // bot name
+        r.varint();                          // bot version
+        out.levelId = static_cast<int64_t>(r.varint());
+        out.levelName = r.cstr();
+        r.skip(r.varint());                  // replay extension block
+        if (!r.ok) return false;
+        if (fps > 0) out.framerate = static_cast<double>(fps);
+
+        uint64_t deaths = r.varint();        // death frames (delta-encoded) - skipped
+        if (!r.ok || deaths > r.left()) return false;
+        for (uint64_t k = 0; k < deaths && r.ok; ++k) r.varint();
+
+        uint64_t total = r.varint();
+        uint64_t p1 = r.varint();
+        if (!r.ok || total > r.left() || p1 > total) return false;
+
+        bool hasExt = !tag.empty();          // custom input type: each input has an extension block
+        out.inputs.clear();
+        uint64_t prev = 0;
+        for (uint64_t k = 0; k < total && r.ok; ++k) {
+            if (k == p1) prev = 0;           // player 2 inputs restart their delta chain
+            uint8_t b = r.byte();
+            bool cont = (b & 1) != 0;
+            bool down = (b & 2) != 0;
+            int button = 1;
+            uint64_t delta;
+            int shift;
+            if (platformer) {
+                button = (b >> 2) & 3;       // 0 none, 1 jump, 2 left, 3 right
+                delta = b >> 4;
+                shift = 4;
+            } else {
+                delta = b >> 2;
+                shift = 6;
+            }
+            while (cont && r.ok) {
+                uint8_t c = r.byte();
+                if (shift > 63) { r.ok = false; break; }
+                delta |= static_cast<uint64_t>(c & 0x7f) << shift;
+                shift += 7;
+                cont = (c & 0x80) != 0;
+            }
+            if (hasExt) r.skip(r.varint());
+            if (!r.ok) return false;
+            prev += delta;
+            if (button < 1 || button > 3 || prev > 0x7fffffffull) continue;
+            out.inputs.push_back({static_cast<int>(prev), button, down, k >= p1});
+        }
+        if (!r.ok || out.inputs.empty()) return false;
+        std::stable_sort(out.inputs.begin(), out.inputs.end(),
+            [](Input const& a, Input const& b) { return a.frame < b.frame; });
+        return true;
+    }
+
+
     enum class ParseResult { Ok, Unsupported, Invalid };
 
     inline ParseResult parse(std::string const& data, Replay& out) {
         if (data.size() < 2) return ParseResult::Invalid;
         // New binary GDR2 files start with the ASCII magic "GDR": not supported here.
         if (data.compare(0, 3, "GDR") == 0) {
-    return parseGdr2(data, out) ? ParseResult::Ok : ParseResult::Invalid;
-}
+            return parseGdr2(data, out) ? ParseResult::Ok : ParseResult::Invalid;
+        }
 
         Value root;
         size_t k = 0;
