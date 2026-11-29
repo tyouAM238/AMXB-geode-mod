@@ -312,7 +312,7 @@ namespace gdr {
 
 
 
-    inline bool parseGdr2(std::string const& data, Replay& out) {
+    inline bool parseGdr2Impl(std::string const& data, Replay& out, int extMode) {
         BinReader r;
         r.p = reinterpret_cast<uint8_t const*>(data.data()) + 3; // skip "GDR"
         r.end = reinterpret_cast<uint8_t const*>(data.data()) + data.size();
@@ -344,7 +344,7 @@ namespace gdr {
         uint64_t p1 = r.varint();
         if (!r.ok || total > r.left() || p1 > total) return false;
 
-        bool hasExt = !tag.empty();          // custom input type: each input has an extension block
+        bool hasExt = extMode == 0 ? !tag.empty() : extMode == 1; // custom input type: each input has an extension block
         out.inputs.clear();
         uint64_t prev = 0;
         for (uint64_t k = 0; k < total && r.ok; ++k) {
@@ -382,6 +382,18 @@ namespace gdr {
         return true;
     }
 
+
+    // Tries the layout implied by the input tag first, then both alternatives.
+    inline bool parseGdr2(std::string const& data, Replay& out) {
+        for (int mode : {0, 1, 2}) {
+            Replay tmp;
+            if (parseGdr2Impl(data, tmp, mode)) {
+                out = std::move(tmp);
+                return true;
+            }
+        }
+        return false;
+    }
 
     enum class ParseResult { Ok, Unsupported, Invalid };
 
