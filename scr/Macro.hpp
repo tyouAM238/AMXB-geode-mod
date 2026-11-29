@@ -47,6 +47,15 @@ namespace automacro {
         return fs::path(geode::utils::string::pathToString(mod->getSaveDir()));
     }
 
+    // Plain-text debug log you can open in the Files app: <this mod's save dir>/debug.txt
+    inline void dbg(std::string const& msg, bool reset = false) {
+        std::error_code ec;
+        auto dir = modSaveDir(Mod::get());
+        fs::create_directories(dir, ec);
+        std::ofstream f(dir / "debug.txt", reset ? std::ios::trunc : std::ios::app);
+        if (f) f << msg << "\n";
+    }
+
     inline bool readFile(fs::path const& p, std::string& out) {
         std::error_code ec;
         auto sz = fs::file_size(p, ec);
@@ -106,6 +115,8 @@ namespace automacro {
         fs::file_time_type mtime{};
         int64_t levelId = 0;
         std::string levelName;
+        size_t inputs = 0;
+        int result = -1; // 0 ok, 1 unsupported, 2 invalid, 3 unreadable
     };
 
     inline std::map<std::string, Meta>& cache() {
@@ -126,6 +137,8 @@ namespace automacro {
 
         auto dirs = macroDirs();
         info.dirs = static_cast<int>(dirs.size());
+        dbg("scan: level id=" + std::to_string(id) + " name=" + level->m_levelName);
+        for (auto const& d : dirs) dbg("  dir " + d.string());
 
         std::vector<fs::path> files;
         for (auto const& d : dirs) collectFiles(d, files, 3);
@@ -150,12 +163,22 @@ namespace automacro {
                 meta.mtime = t;
                 std::string data;
                 gdr::Replay r;
-                if (readFile(f, data) && gdr::parse(data, r) == gdr::ParseResult::Ok) {
-                    meta.valid = true;
-                    meta.levelId = r.levelId;
-                    meta.levelName = r.levelName;
+                if (!readFile(f, data)) {
+                    meta.result = 3;
+                } else {
+                    auto res = gdr::parse(data, r);
+                    meta.result = static_cast<int>(res);
+                    if (res == gdr::ParseResult::Ok) {
+                        meta.valid = true;
+                        meta.levelId = r.levelId;
+                        meta.levelName = r.levelName;
+                        meta.inputs = r.inputs.size();
+                    }
                 }
             }
+            dbg("  file " + key + " | result=" + std::to_string(meta.result) +
+                " | levelId=" + std::to_string(meta.levelId) + " | name=" + meta.levelName +
+                " | inputs=" + std::to_string(meta.inputs));
             if (!meta.valid) continue;
             ++info.readable;
 
@@ -201,9 +224,13 @@ namespace automacro {
         s = State{};
         if (!level) return;
 
+        dbg("onLevelEnter: level id=" + std::to_string(level->m_levelID.value()));
         gdr::Replay replay;
         ScanInfo info;
-        if (auto path = findMacro(level, replay, info)) {
+        auto found = findMacro(level, replay, info);
+        dbg(std::string("result: ") + (found ? "FOUND" : "not found") + " dirs=" + std::to_string(info.dirs) +
+            " files=" + std::to_string(info.files) + " readable=" + std::to_string(info.readable));
+        if (auto path = found) {
             s.inputs = std::move(replay.inputs);
             auto fileName = path->filename().string();
             log::info("Loaded macro {} ({} inputs)", fileName, s.inputs.size());
@@ -234,6 +261,8 @@ namespace automacro {
     inline void onReset(PlayLayer* pl) {
         auto& s = state();
         releaseAll(pl);
+        dbg("onReset: playing=" + std::to_string(s.playing) + " inputs=" + std::to_string(s.inputs.size()) +
+            " frame=" + std::to_string(pl->m_gameState.m_currentProgress));
         if (s.playing) {
             int frame = pl->m_gameState.m_currentProgress;
             auto it = std::lower_bound(s.inputs.begin(), s.inputs.end(), frame,
