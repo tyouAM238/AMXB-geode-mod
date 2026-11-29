@@ -8,13 +8,18 @@
   },
   "id": "yourname.auto-macro",
   "name": "AMECmods",
-  "version": "v1.4.0",
+  "version": "v1.5.0",
   "developer": "yourname",
-  "description": "Standalone macro manager with draggable floating button, auto level ID/name match, silent auto-load and playback, and saved macro list popup.",
+  "description": "Standalone macro manager with draggable logo button, dedicated macros folder, auto level ID/name match, silent auto-load and playback, and saved macro list popup.",
   "tags": [
     "utility",
     "gameplay"
   ],
+  "resources": {
+    "sprites": [
+      "logo.png"
+    ]
+  },
   "settings": {
     "auto-detect-level": {
       "type": "bool",
@@ -25,7 +30,7 @@
     "auto-find-macro": {
       "type": "bool",
       "name": "Auto find macro",
-      "description": "Match macro files in the mod folder by Level ID or level name.",
+      "description": "Find matching macro inside the mod's macros folder by Level ID or name.",
       "default": true
     },
     "auto-load-macro": {
@@ -37,13 +42,13 @@
     "auto-playback": {
       "type": "bool",
       "name": "Auto playback macro",
-      "description": "Start playback automatically once the matching macro is loaded.",
+      "description": "Automatically start playback once the matching macro is loaded.",
       "default": true
     },
     "floating-button": {
       "type": "bool",
       "name": "Show draggable menu button",
-      "description": "Show a draggable floating button like Eclipse's button.",
+      "description": "Show a draggable logo button like Eclipse's button.",
       "default": true
     }
   }
