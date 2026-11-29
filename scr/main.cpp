@@ -16,20 +16,20 @@ namespace {
     class SavedMacrosPopup : public geode::Popup {
     protected:
         bool init() override {
-            if (!Popup::init(360.f, 240.f)) return false;
+            if (!Popup::init(370.f, 245.f)) return false;
             this->setTitle("Saved Macros");
 
             auto entries = automacro::listSavedMacros();
-            auto winSize = m_mainLayer->getContentSize();
+            auto size = m_mainLayer->getContentSize();
 
-            auto infoLabel = CCLabelBMFont::create(
-                entries.empty() ? "No macros in mod folder yet." :
-                ("Folder: macros/ (" + std::to_string(entries.size()) + " files)").c_str(),
+            auto infoLbl = CCLabelBMFont::create(
+                entries.empty() ? "Folder macros/ is empty." :
+                ("macros/ (" + std::to_string(entries.size()) + " macros)").c_str(),
                 "chatFont.fnt"
             );
-            infoLabel->setScale(0.65f);
-            infoLabel->setPosition({winSize.width / 2.f, winSize.height - 42.f});
-            m_mainLayer->addChild(infoLabel);
+            infoLbl->setScale(0.62f);
+            infoLbl->setPosition({size.width / 2.f, size.height - 42.f});
+            m_mainLayer->addChild(infoLbl);
 
             auto listMenu = CCMenu::create();
             listMenu->setPosition({0.f, 0.f});
@@ -38,23 +38,21 @@ namespace {
             size_t maxShow = std::min<size_t>(entries.size(), 6);
             for (size_t i = 0; i < maxShow; ++i) {
                 auto const& item = entries[i];
-                float y = winSize.height - 72.f - static_cast<float>(i) * 24.f;
+                float y = size.height - 70.f - static_cast<float>(i) * 24.f;
+                std::string text = item.fileName + " [ID:" + std::to_string(item.levelId) + "]";
+                auto lbl = CCLabelBMFont::create(text.c_str(), "bigFont.fnt");
+                lbl->setScale(0.35f);
 
-                std::string labelText = item.fileName + " (ID:" + std::to_string(item.levelId) + ")";
-                auto lbl = CCLabelBMFont::create(labelText.c_str(), "bigFont.fnt");
-                lbl->setScale(0.36f);
-
-                auto btn = CCMenuItemLabel::create(lbl, this, menu_selector(SavedMacrosPopup::onSelectMacro));
+                auto btn = CCMenuItemLabel::create(lbl, this, menu_selector(SavedMacrosPopup::onPick));
                 btn->setTag(static_cast<int>(i));
-                btn->setPosition({winSize.width / 2.f, y});
+                btn->setPosition({size.width / 2.f, y});
                 listMenu->addChild(btn);
                 m_entries.push_back(item);
             }
-
             return true;
         }
 
-        void onSelectMacro(CCObject* sender) {
+        void onPick(CCObject* sender) {
             auto node = typeinfo_cast<CCNode*>(sender);
             if (!node) return;
             size_t idx = static_cast<size_t>(node->getTag());
@@ -70,17 +68,17 @@ namespace {
     class ModMenuPopup : public geode::Popup {
     protected:
         bool init() override {
-            if (!Popup::init(310.f, 200.f)) return false;
-            this->setTitle("AMECmods Menu");
+            if (!Popup::init(320.f, 205.f)) return false;
+            this->setTitle("AMECmods");
 
             auto const& s = automacro::state();
             auto size = m_mainLayer->getContentSize();
 
-            std::string status = "Level: " + std::to_string(s.levelId) +
+            std::string info = "Level: " + std::to_string(s.levelId) +
                 " | Macro: " + (s.macroLoaded ? s.loadedFile : "None") +
                 " | Play: " + (s.playing ? "ON" : "OFF");
-            auto stLbl = CCLabelBMFont::create(status.c_str(), "chatFont.fnt");
-            stLbl->setScale(0.6f);
+            auto stLbl = CCLabelBMFont::create(info.c_str(), "chatFont.fnt");
+            stLbl->setScale(0.58f);
             stLbl->setPosition({size.width / 2.f, size.height - 46.f});
             m_mainLayer->addChild(stLbl);
 
@@ -89,7 +87,7 @@ namespace {
             m_mainLayer->addChild(menu);
 
             auto listSpr = ButtonSprite::create("Saved Macros", "goldFont.fnt", "GJ_button_01.png", 0.75f);
-            auto listBtn = CCMenuItemSpriteExtra::create(listSpr, this, menu_selector(ModMenuPopup::onOpenList));
+            auto listBtn = CCMenuItemSpriteExtra::create(listSpr, this, menu_selector(ModMenuPopup::onOpenSaved));
             listBtn->setPosition({size.width / 2.f, size.height / 2.f + 8.f});
             menu->addChild(listBtn);
 
@@ -104,27 +102,23 @@ namespace {
             return true;
         }
 
-        void onOpenList(CCObject*) {
+        void onOpenSaved(CCObject*) {
             this->onClose(nullptr);
-            if (auto p = SavedMacrosPopup::create()) {
-                p->show();
-            }
+            if (auto p = SavedMacrosPopup::create()) p->show();
         }
 
         void onTogglePlay(CCObject*) {
             auto& s = automacro::state();
             s.playing = !s.playing;
             this->onClose(nullptr);
-            if (auto p = ModMenuPopup::create()) {
-                p->show();
-            }
+            if (auto p = ModMenuPopup::create()) p->show();
         }
     };
 
-    class DraggableButton : public CCLayer {
+    class FloatingLogoButton : public CCLayer {
     public:
-        static DraggableButton* create() {
-            auto ret = new DraggableButton();
+        static FloatingLogoButton* create() {
+            auto ret = new FloatingLogoButton();
             if (ret && ret->init()) {
                 ret->autorelease();
                 return ret;
@@ -142,18 +136,27 @@ namespace {
             this->setAnchorPoint({0.5f, 0.5f});
             this->setID(BTN_TAG_ID);
 
-            auto circle = CCDrawNode::create();
-            ccColor4F fill = {0.06f, 0.10f, 0.22f, 0.78f};
-            ccColor4F ring = {0.25f, 0.55f, 1.0f, 0.95f};
-            circle->drawCircle({22.f, 22.f}, 20.f, fill, 2.5f, ring, 32);
-            circle->setContentSize({44.f, 44.f});
-            circle->setPosition({0.f, 0.f});
-            this->addChild(circle);
+            CCSprite* spr = CCSprite::create("logo.png"_spr);
+            if (!spr) spr = CCSprite::create("logo.png");
+            if (spr) {
+                auto texSize = spr->getContentSize();
+                if (texSize.width > 0.f && texSize.height > 0.f) {
+                    spr->setScale(std::min(40.f / texSize.width, 40.f / texSize.height));
+                }
+                spr->setPosition({22.f, 22.f});
+                this->addChild(spr);
+            } else {
+                auto circle = CCDrawNode::create();
+                ccColor4F fill = {0.08f, 0.24f, 0.65f, 0.85f};
+                ccColor4F ring = {0.35f, 0.65f, 1.0f, 1.0f};
+                circle->drawCircle({22.f, 22.f}, 20.f, fill, 2.5f, ring, 32);
+                this->addChild(circle);
 
-            auto dot = CCLabelBMFont::create("M", "bigFont.fnt");
-            dot->setScale(0.65f);
-            dot->setPosition({22.f, 22.f});
-            this->addChild(dot);
+                auto playTri = CCLabelBMFont::create(">", "bigFont.fnt");
+                playTri->setScale(0.7f);
+                playTri->setPosition({23.f, 22.f});
+                this->addChild(playTri);
+            }
 
             auto win = CCDirector::get()->getWinSize();
             float savedX = Mod::get()->getSavedValue<float>(POS_X_KEY, win.width * 0.78f);
@@ -208,16 +211,20 @@ namespace {
         CCPoint m_startPos{};
     };
 
-    inline void ensureFloatingButton(bool visible) {
-        if (!automacro::settingBool("floating-button", true)) return;
+    inline void syncFloatingButton(bool visible) {
+        bool showSetting = automacro::settingBool("floating-button", true);
         auto scene = CCDirector::get()->getRunningScene();
         if (!scene) return;
 
-        auto node = typeinfo_cast<DraggableButton*>(scene->getChildByID(BTN_TAG_ID));
+        auto node = typeinfo_cast<FloatingLogoButton*>(scene->getChildByID(BTN_TAG_ID));
+        if (!showSetting) {
+            if (node) node->setVisible(false);
+            return;
+        }
         if (!node) {
-            node = DraggableButton::create();
+            node = FloatingLogoButton::create();
             if (!node) return;
-            node->setZOrder(999);
+            node->setZOrder(9999);
             scene->addChild(node);
         }
         node->setVisible(visible);
@@ -230,10 +237,11 @@ class $modify(AMMenu, MenuLayer) {
         static bool initOnce = false;
         if (!initOnce) {
             initOnce = true;
+            // Create dedicated macros folder right away so it shows in Files app
             (void)automacro::dedicatedMacroDir();
-            automacro::logErrorFile("AMECmods initialized (standalone mode)", true);
+            automacro::logErrorFile("AMECmods initialized with logo.png and macros/", true);
         }
-        ensureFloatingButton(true);
+        syncFloatingButton(true);
         return true;
     }
 };
@@ -243,42 +251,42 @@ class $modify(AMPlayLayer, PlayLayer) {
         if (!PlayLayer::init(level, useReplay, dontCreateObjects)) return false;
         automacro::state().gameplayActive = false;
         automacro::runAutoPipeline(level);
-        ensureFloatingButton(true);
+        syncFloatingButton(true);
         return true;
     }
 
     void startGame() {
         PlayLayer::startGame();
         automacro::state().gameplayActive = true;
-        ensureFloatingButton(false);
+        syncFloatingButton(false);
     }
 
     void resetLevel() {
         PlayLayer::resetLevel();
         automacro::onReset(this);
         if (automacro::state().gameplayActive) {
-            ensureFloatingButton(false);
+            syncFloatingButton(false);
         }
     }
 
     void onQuit() {
         automacro::onQuit();
         PlayLayer::onQuit();
-        ensureFloatingButton(true);
+        syncFloatingButton(true);
     }
 };
 
 class $modify(AMPauseLayer, PauseLayer) {
     void customSetup() {
         PauseLayer::customSetup();
-        ensureFloatingButton(true);
+        syncFloatingButton(true);
     }
 };
 
 class $modify(AMEndLevelLayer, EndLevelLayer) {
     void customSetup() {
         EndLevelLayer::customSetup();
-        ensureFloatingButton(true);
+        syncFloatingButton(true);
     }
 };
 
