@@ -7,10 +7,10 @@
     "ios": "2.2091"
   },
   "id": "yourname.auto-macro",
-  "name": "Auto Macro",
+  "name": "AMECmods",
   "version": "v1.1.0",
   "developer": "yourname",
-  "description": "Detects the level you enter, finds its saved macro (own format, Eclipse Menu GDR2 or xdBot), loads it silently and plays it automatically.",
+  "description": "Detects the level you enter, finds the macro you recorded with Eclipse Menu, loads it silently and plays it automatically.",
   "tags": [
     "utility",
     "gameplay"
@@ -22,34 +22,16 @@
       "description": "Start playing the macro right after it is loaded.",
       "default": true
     },
-    "use-eclipse": {
-      "type": "bool",
-      "name": "Use Eclipse Menu macros",
-      "description": "Search Eclipse Menu's replay folder (GDR2) and match by the level ID stored in each file. Record them with Eclipse.",
-      "default": true
-    },
-    "use-xdbot": {
-      "type": "bool",
-      "name": "Use xdBot macros",
-      "description": "Also search xdBot's macros folder.",
-      "default": false
-    },
     "extra-folder": {
       "type": "string",
       "name": "Extra macro folder",
-      "description": "Optional full path to another folder containing .gdr / .gdr.json macros (use if xdBot's folder isn't found).",
+      "description": "Optional full path of a folder with Eclipse macros (.gdr2). Sub-folders are searched too. Use it if macros are not found automatically.",
       "default": ""
-    },
-    "auto-record": {
-      "type": "bool",
-      "name": "Own auto-record (no macro found)",
-      "description": "Record your run with this mod's own recorder and save it on completion. Off by default; ignored while xdBot is loaded.",
-      "default": false
     },
     "show-toast": {
       "type": "bool",
       "name": "Show small status toast",
-      "description": "Non-blocking toast (no confirmation needed) saying a macro was loaded.",
+      "description": "Small non-blocking message when a macro is loaded, or when none was found (with scan counts).",
       "default": true
     }
   }
