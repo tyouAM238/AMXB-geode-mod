@@ -44,8 +44,12 @@ namespace automacro {
         return s;
     }
 
+    inline fs::path modSaveDir(Mod* mod) {
+        return fs::path(geode::utils::string::pathToString(mod->getSaveDir()));
+    }
+
     inline fs::path macroDir() {
-        auto dir = Mod::get()->getSaveDir() / "macros";
+        auto dir = modSaveDir(Mod::get()) / "macros";
         std::error_code ec;
         fs::create_directories(dir, ec);
         return dir;
@@ -146,21 +150,32 @@ namespace automacro {
         auto ends = [&](std::string const& suf) {
             return n.size() >= suf.size() && n.compare(n.size() - suf.size(), suf.size(), suf) == 0;
         };
-        return ends(".gdr") || ends(".gdr.json");
+        return ends(".gdr") || ends(".gdr.json") || ends(".gdr2");
     }
 
-    // Folders searched for xdBot macros: user-defined folder, xdBot's own save dir, sibling mod dir.
-    inline std::vector<fs::path> xdBotDirs() {
+    // Folders searched for bot macros: user-defined folder, Eclipse Menu and/or xdBot save dirs.
+    inline std::vector<fs::path> botDirs() {
         std::vector<fs::path> dirs;
         std::error_code ec;
         auto add = [&](fs::path const& d) {
             if (d.empty() || !fs::is_directory(d, ec)) return;
             if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
         };
+        auto addMod = [&](char const* id, bool enabled) {
+            if (!enabled) return;
+            std::vector<fs::path> bases;
+            if (auto m = Loader::get()->getLoadedMod(id)) bases.push_back(modSaveDir(m));
+            bases.push_back(modSaveDir(Mod::get()).parent_path() / id);
+            for (auto const& b : bases) {
+                add(b / "replays");
+                add(b / "macros");
+                add(b);
+            }
+        };
         auto extra = Mod::get()->getSettingValue<std::string>("extra-folder");
         if (!extra.empty()) add(fs::path(extra));
-        if (auto m = Loader::get()->getLoadedMod(XDBOT_ID)) add(m->getSaveDir() / "macros");
-        add(Mod::get()->getSaveDir().parent_path() / XDBOT_ID / "macros");
+        addMod("eclipse.eclipse-menu", setting("use-eclipse"));
+        addMod(XDBOT_ID, setting("use-xdbot"));
         return dirs;
     }
 
@@ -183,7 +198,7 @@ namespace automacro {
         std::optional<fs::path> best;
         fs::file_time_type bestTime{};
 
-        for (auto const& dir : xdBotDirs()) {
+        for (auto const& dir : botDirs()) {
             std::error_code ec;
             for (auto const& entry : fs::directory_iterator(dir, ec)) {
                 std::error_code e2;
@@ -257,12 +272,12 @@ namespace automacro {
         }
 
         // 2) xdBot macros
-        if (source.empty() && setting("use-xdbot")) {
+        if (source.empty() && (setting("use-eclipse") || setting("use-xdbot"))) {
             gdr::Replay replay;
             if (auto path = findXdBotMacro(level, replay)) {
                 s.inputs = std::move(replay.inputs);
-                source = "xdBot - " + path->filename().string();
-                log::info("xdBot macro {} ({} inputs, {} fps)", path->string(), s.inputs.size(), replay.framerate);
+                source = "Bot - " + path->filename().string();
+                log::info("Bot macro {} ({} inputs, {} fps)", path->string(), s.inputs.size(), replay.framerate);
             }
         }
 
@@ -277,7 +292,7 @@ namespace automacro {
         }
 
         // No macro: own recorder (off by default; never together with xdBot, which records instead).
-        if (setting("auto-record") && !xdBotLoaded()) {
+        if (setting("auto-record") && !xdBotLoaded() && !Loader::get()->isModLoaded("eclipse.eclipse-menu")) {
             s.mode = Mode::Recording;
             s.inputs.clear();
         }
