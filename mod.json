@@ -8,31 +8,55 @@
   },
   "id": "yourname.auto-macro",
   "name": "AMECmods",
-  "version": "v1.1.0",
+  "version": "v1.2.0",
   "developer": "yourname",
-  "description": "Detects the level you enter, finds the macro you recorded with Eclipse Menu, loads it silently and plays it automatically.",
+  "description": "Detects level, finds saved macro, loads silently, and plays back automatically with separate toggles and error logging.",
   "tags": [
     "utility",
     "gameplay"
   ],
   "settings": {
-    "auto-play": {
+    "auto-detect-level": {
       "type": "bool",
-      "name": "Auto-play loaded macros",
-      "description": "Start playing the macro right after it is loaded.",
+      "name": "Auto detect level",
+      "description": "Detect current level ID when entering a level.",
+      "default": true
+    },
+    "auto-find-macro": {
+      "type": "bool",
+      "name": "Auto find macro",
+      "description": "Search Eclipse and mod macro folders for a matching macro file.",
+      "default": true
+    },
+    "auto-load-macro": {
+      "type": "bool",
+      "name": "Auto load macro silently",
+      "description": "Load the matched macro without confirmation popups or success toasts.",
+      "default": true
+    },
+    "auto-playback": {
+      "type": "bool",
+      "name": "Auto playback macro",
+      "description": "Automatically start replaying after a macro is loaded.",
+      "default": true
+    },
+    "silent-success": {
+      "type": "bool",
+      "name": "Silent on success (log errors to file only)",
+      "description": "Do not show success notifications in-game; write failures to errors.log in mod save folder.",
+      "default": true
+    },
+    "pause-menu-button": {
+      "type": "bool",
+      "name": "Show button on Pause menu",
+      "description": "Add a quick macro status/folder button on the pause screen.",
       "default": true
     },
     "extra-folder": {
       "type": "string",
       "name": "Extra macro folder",
-      "description": "Optional full path of a folder with Eclipse macros (.gdr2). Sub-folders are searched too. Use it if macros are not found automatically.",
+      "description": "Optional custom folder path for macro files (.gdr2, .gdr, .gdr.json).",
       "default": ""
-    },
-    "show-toast": {
-      "type": "bool",
-      "name": "Show small status toast",
-      "description": "Small non-blocking message when a macro is loaded, or when none was found (with scan counts).",
-      "default": true
     }
   }
 }
