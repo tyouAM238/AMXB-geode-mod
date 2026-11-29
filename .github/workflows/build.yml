@@ -1,12 +1,3 @@
-      - name: Configure git for non-interactive CI
-        run: |
-          git config --global credential.helper ""
-          git config --global http.postBuffer 524288000
-          git config --global http.lowSpeedLimit 1000
-          git config --global http.lowSpeedTime 60
-        env:
-          GIT_TERMINAL_PROMPT: "0"
-
 name: Build Geode Mod
 
 on:
