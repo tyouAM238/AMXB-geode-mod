@@ -21,6 +21,7 @@ namespace automacro {
     struct State {
         std::vector<Input> inputs;
         size_t cursor = 0;
+        int currentFrame = 0;
         bool playing = false;
         bool toastPending = false;
         float toastSeconds = 1.5f;
@@ -232,6 +233,8 @@ namespace automacro {
             " files=" + std::to_string(info.files) + " readable=" + std::to_string(info.readable));
         if (auto path = found) {
             s.inputs = std::move(replay.inputs);
+            s.cursor = 0;
+            s.currentFrame = 0;
             auto fileName = path->filename().string();
             log::info("Loaded macro {} ({} inputs)", fileName, s.inputs.size());
             if (setting("auto-play")) {
@@ -261,14 +264,10 @@ namespace automacro {
     inline void onReset(PlayLayer* pl) {
         auto& s = state();
         releaseAll(pl);
+        s.currentFrame = 0;
+        s.cursor = 0;
         dbg("onReset: playing=" + std::to_string(s.playing) + " inputs=" + std::to_string(s.inputs.size()) +
-            " frame=" + std::to_string(pl->m_gameState.m_currentProgress));
-        if (s.playing) {
-            int frame = pl->m_gameState.m_currentProgress;
-            auto it = std::lower_bound(s.inputs.begin(), s.inputs.end(), frame,
-                [](Input const& i, int f) { return i.frame < f; });
-            s.cursor = static_cast<size_t>(it - s.inputs.begin());
-        }
+            " frame=" + std::to_string(s.currentFrame));
         flushToast();
     }
 
