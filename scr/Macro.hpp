@@ -2,6 +2,7 @@
 #include <Geode/Geode.hpp>
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -16,7 +17,14 @@ namespace automacro {
     using namespace geode::prelude;
     namespace fs = std::filesystem;
 
-    constexpr char const* ECLIPSE_ID = "eclipse.eclipse-menu";
+    struct MacroEntry {
+        fs::path path;
+        std::string fileName;
+        int64_t levelId = 0;
+        std::string levelName;
+        size_t inputCount = 0;
+        bool valid = false;
+    };
 
     struct State {
         int64_t levelId = 0;
@@ -29,6 +37,7 @@ namespace automacro {
         bool macroFound = false;
         bool macroLoaded = false;
         bool playing = false;
+        bool gameplayActive = false;
         std::array<std::array<bool, 4>, 2> held{};
     };
 
@@ -43,30 +52,32 @@ namespace automacro {
         return mod->getSettingValue<bool>(id);
     }
 
-    inline std::string settingStr(char const* id) {
-        auto mod = Mod::get();
-        if (!mod || !mod->hasSetting(id)) return {};
-        return mod->getSettingValue<std::string>(id);
-    }
-
     inline std::string toLower(std::string s) {
         std::transform(s.begin(), s.end(), s.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         return s;
     }
 
+    inline std::string normalizeKey(std::string s) {
+        std::string out;
+        out.reserve(s.size());
+        for (unsigned char c : s) {
+            if (std::isalnum(c)) out.push_back(static_cast<char>(std::tolower(c)));
+        }
+        return out;
+    }
+
     inline fs::path modSaveDir(Mod* mod) {
         return fs::path(geode::utils::string::pathToString(mod->getSaveDir()));
     }
 
-    inline fs::path modMacroStoreDir() {
+    inline fs::path dedicatedMacroDir() {
         auto dir = modSaveDir(Mod::get()) / "macros";
         std::error_code ec;
         fs::create_directories(dir, ec);
         return dir;
     }
 
-    // Write failures to <mod save dir>/errors.log instead of showing gameplay notifications
     inline void logErrorFile(std::string const& msg, bool reset = false) {
         std::error_code ec;
         auto dir = modSaveDir(Mod::get());
@@ -93,29 +104,9 @@ namespace automacro {
         return ends(".gdr2") || ends(".gdr") || ends(".gdr.json");
     }
 
-    inline void addDir(std::vector<fs::path>& dirs, fs::path const& d) {
-        std::error_code ec;
-        if (d.empty() || !fs::is_directory(d, ec)) return;
-        if (std::find(dirs.begin(), dirs.end(), d) == dirs.end()) dirs.push_back(d);
-    }
-
-    inline std::vector<fs::path> macroDirs() {
-        std::vector<fs::path> dirs;
-        addDir(dirs, modMacroStoreDir());
-
-        auto extra = settingStr("extra-folder");
-        if (!extra.empty()) addDir(dirs, fs::path(extra));
-
-        auto mods = modSaveDir(Mod::get()).parent_path();
-        auto geodeDir = mods.parent_path();
-        if (auto m = Loader::get()->getLoadedMod(ECLIPSE_ID)) addDir(dirs, modSaveDir(m));
-        addDir(dirs, mods / ECLIPSE_ID);
-        addDir(dirs, geodeDir / "config" / ECLIPSE_ID);
-        return dirs;
-    }
-
     inline void collectFiles(fs::path const& dir, std::vector<fs::path>& out, int depth) {
         std::error_code ec;
+        if (!fs::is_directory(dir, ec)) return;
         for (auto const& e : fs::directory_iterator(dir, fs::directory_options::skip_permission_denied, ec)) {
             std::error_code e2;
             if (e.is_directory(e2)) {
@@ -126,139 +117,132 @@ namespace automacro {
         }
     }
 
-    struct Meta {
-        bool scanned = false;
-        bool valid = false;
-        fs::file_time_type mtime{};
-        int64_t levelId = 0;
-        std::string levelName;
-        int parseCode = -1;
-    };
-
-    inline std::map<std::string, Meta>& cache() {
-        static std::map<std::string, Meta> c;
-        return c;
-    }
-
-    inline std::optional<fs::path> findMacroFile(GJGameLevel* level) {
-        int64_t id = level->m_levelID.value();
-        std::string name = toLower(level->m_levelName);
-        auto dirs = macroDirs();
-        if (dirs.empty()) {
-            logErrorFile("findMacro: no macro directories available for level id=" + std::to_string(id));
-            return std::nullopt;
-        }
-
+    inline std::vector<MacroEntry> listSavedMacros() {
+        std::vector<MacroEntry> result;
         std::vector<fs::path> files;
-        for (auto const& d : dirs) collectFiles(d, files, 3);
-        if (files.empty()) {
-            logErrorFile("findMacro: 0 macro files found for level id=" + std::to_string(id));
-            return std::nullopt;
-        }
-
+        collectFiles(dedicatedMacroDir(), files, 3);
         std::set<std::string> seen;
-        std::optional<fs::path> best;
-        fs::file_time_type bestTime{};
 
         for (auto const& f : files) {
             std::string key = f.string();
             if (!seen.insert(key).second) continue;
 
-            std::error_code ec;
-            auto t = fs::last_write_time(f, ec);
-            if (ec) continue;
+            MacroEntry entry;
+            entry.path = f;
+            entry.fileName = f.filename().string();
 
-            auto& meta = cache()[key];
-            if (!meta.scanned || meta.mtime != t) {
-                meta = Meta{};
-                meta.scanned = true;
-                meta.mtime = t;
-                std::string data;
-                gdr::Replay r;
-                if (!readFile(f, data)) {
-                    meta.parseCode = 3;
-                } else {
-                    auto res = gdr::parse(data, r);
-                    meta.parseCode = static_cast<int>(res);
-                    if (res == gdr::ParseResult::Ok) {
-                        meta.valid = true;
-                        meta.levelId = r.levelId;
-                        meta.levelName = r.levelName;
-                    }
-                }
+            std::string raw;
+            gdr::Replay rep;
+            if (readFile(f, raw) && gdr::parse(raw, rep) == gdr::ParseResult::Ok) {
+                entry.valid = true;
+                entry.levelId = rep.levelId;
+                entry.levelName = rep.levelName;
+                entry.inputCount = rep.inputs.size();
             }
+            result.push_back(std::move(entry));
+        }
 
-            if (!meta.valid) continue;
+        std::sort(result.begin(), result.end(), [](MacroEntry const& a, MacroEntry const& b) {
+            return toLower(a.fileName) < toLower(b.fileName);
+        });
+        return result;
+    }
 
-            bool match = (id > 0 && meta.levelId == id) ||
-                         (!meta.levelName.empty() && toLower(meta.levelName) == name &&
-                          (meta.levelId == 0 || id == 0));
-            if (!match) continue;
+    inline bool matchMacroEntry(MacroEntry const& entry, int64_t targetId, std::string const& targetName) {
+        if (!entry.valid) return false;
+        if (targetId > 0 && entry.levelId == targetId) return true;
 
-            if (!best || t > bestTime) {
-                best = f;
-                bestTime = t;
+        std::string normTarget = normalizeKey(targetName);
+        if (!normTarget.empty()) {
+            if (!entry.levelName.empty() && normalizeKey(entry.levelName) == normTarget) {
+                return true;
+            }
+            std::string stem = entry.path.stem().string();
+            if (toLower(stem).ends_with(".gdr")) {
+                stem = stem.substr(0, stem.size() - 4);
+            }
+            if (!stem.empty() && normalizeKey(stem) == normTarget) {
+                return true;
+            }
+        }
+
+        if (targetId > 0) {
+            std::string idStr = std::to_string(targetId);
+            if (entry.fileName.find(idStr) != std::string::npos) return true;
+        }
+        return false;
+    }
+
+    inline std::optional<MacroEntry> findMacroForLevel(int64_t targetId, std::string const& targetName) {
+        auto entries = listSavedMacros();
+        if (entries.empty()) {
+            logErrorFile("findMacro: no macro files in mod folder for level id=" +
+                         std::to_string(targetId) + " name=" + targetName);
+            return std::nullopt;
+        }
+
+        std::optional<MacroEntry> best;
+        fs::file_time_type bestTime{};
+        std::error_code ec;
+
+        for (auto const& entry : entries) {
+            if (!matchMacroEntry(entry, targetId, targetName)) continue;
+            auto t = fs::last_write_time(entry.path, ec);
+            if (!best || (!ec && t > bestTime)) {
+                best = entry;
+                if (!ec) bestTime = t;
             }
         }
 
         if (!best) {
-            logErrorFile("findMacro: no matching macro for level id=" + std::to_string(id) +
-                         " name=" + level->m_levelName);
+            logErrorFile("findMacro: no matching macro by ID or name for level id=" +
+                         std::to_string(targetId) + " name=" + targetName);
             return std::nullopt;
         }
         return best;
     }
 
-    inline bool loadMacroFile(fs::path const& path, gdr::Replay& out) {
-        std::string data;
-        if (!readFile(path, data)) {
-            logErrorFile("loadMacro: failed to read file " + path.string());
+    inline bool loadMacroEntry(MacroEntry const& entry, bool startPlayback) {
+        auto& s = state();
+        std::string raw;
+        gdr::Replay rep;
+        if (!readFile(entry.path, raw) || gdr::parse(raw, rep) != gdr::ParseResult::Ok || rep.inputs.empty()) {
+            logErrorFile("loadMacro: failed to parse macro file " + entry.path.string());
             return false;
         }
-        auto res = gdr::parse(data, out);
-        if (res != gdr::ParseResult::Ok || out.inputs.empty()) {
-            logErrorFile("loadMacro: invalid/unsupported macro data in " + path.string());
-            return false;
-        }
+        s.inputs = std::move(rep.inputs);
+        s.loadedFile = entry.fileName;
+        s.cursor = 0;
+        s.currentFrame = 0;
+        s.macroFound = true;
+        s.macroLoaded = true;
+        s.playing = startPlayback;
         return true;
     }
 
-    // Step-by-step silent pipeline:
-    // 1) Detect level -> 2) Find macro -> 3) Load macro -> 4) Playback macro
     inline void runAutoPipeline(GJGameLevel* level) {
         auto& s = state();
+        bool keepActive = s.gameplayActive;
         s = State{};
+        s.gameplayActive = keepActive;
+
         if (!level) {
             logErrorFile("pipeline: level pointer is null");
             return;
         }
-
-        // Step 1: Detect level
         if (!settingBool("auto-detect-level", true)) return;
+
         s.levelId = level->m_levelID.value();
         s.levelName = level->m_levelName;
         s.levelDetected = true;
 
-        // Step 2: Find macro
         if (!settingBool("auto-find-macro", true)) return;
-        auto found = findMacroFile(level);
+        auto found = findMacroForLevel(s.levelId, s.levelName);
         if (!found) return;
         s.macroFound = true;
 
-        // Step 3: Load macro silently
         if (!settingBool("auto-load-macro", true)) return;
-        gdr::Replay replay;
-        if (!loadMacroFile(*found, replay)) return;
-        s.inputs = std::move(replay.inputs);
-        s.loadedFile = found->filename().string();
-        s.cursor = 0;
-        s.currentFrame = 0;
-        s.macroLoaded = true;
-
-        // Step 4: Playback macro automatically
-        if (settingBool("auto-playback", true)) {
-            s.playing = true;
-        }
+        (void)loadMacroEntry(*found, settingBool("auto-playback", true));
     }
 
     inline void releaseAll(GJBaseGameLayer* gl) {
