@@ -48,7 +48,7 @@ class $modify(AMBaseLayer, GJBaseGameLayer) {
         if (active) {
             automacro::flushToast();
             if (s.playing) {
-                int frame = m_gameState.m_currentProgress;
+                int frame = s.currentFrame++;
                 while (s.cursor < s.inputs.size() && s.inputs[s.cursor].frame <= frame) {
                     auto const& in = s.inputs[s.cursor++];
                     static int logged = 0;
