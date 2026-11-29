@@ -4,13 +4,13 @@
     "win": "2.2091",
     "android": "2.2091",
     "mac": "2.2091",
-    "ios": "2.2081"
+    "ios": "2.2091"
   },
   "id": "yourname.auto-macro",
   "name": "Auto Macro",
   "version": "v1.1.0",
   "developer": "yourname",
-  "description": "Detects the level you enter, finds its saved macro (own format or xdBot .gdr), loads it silently and plays it automatically.",
+  "description": "Detects the level you enter, finds its saved macro (own format, Eclipse Menu GDR2 or xdBot), loads it silently and plays it automatically.",
   "tags": [
     "utility",
     "gameplay"
@@ -22,11 +22,17 @@
       "description": "Start playing the macro right after it is loaded.",
       "default": true
     },
+    "use-eclipse": {
+      "type": "bool",
+      "name": "Use Eclipse Menu macros",
+      "description": "Search Eclipse Menu's replay folder (GDR2) and match by the level ID stored in each file. Record them with Eclipse.",
+      "default": true
+    },
     "use-xdbot": {
       "type": "bool",
       "name": "Use xdBot macros",
-      "description": "Also search xdBot's macros folder (.gdr / .gdr.json) and match by the level ID stored in each file. Record them with xdBot.",
-      "default": true
+      "description": "Also search xdBot's macros folder.",
+      "default": false
     },
     "extra-folder": {
       "type": "string",
